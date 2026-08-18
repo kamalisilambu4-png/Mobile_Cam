@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mobile Camera Stream</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            background: #000;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 10px;
+            touch-action: manipulation;
+        }
+        
+        #container {
+            width: 100%;
+            max-width: 500px;
+            background: #1a1a1a;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+        }
+        
+        h1 {
+            text-align: center;
+            font-size: 24px;
+            margin-bottom: 15px;
+            color: #fff;
+        }
+        
+        #videoWrapper {
+            position: relative;
+            width: 100%;
+            background: #111;
+            border-radius: 15px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            background: #111;
+        }
+        
+        #placeholder {
+            position: absolute;
+            color: #666;
+            font-size: 16px;
+            text-align: center;
+            pointer-events: none;
+        }
+        
+        #placeholder .icon {
+            font-size: 48px;
+            display: block;
+            margin-bottom: 10px;
+        }
+        
+        #controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+            justify-content: center;
+        }
+        
+        button {
+            flex: 1;
+            min-width: 120px;
+            padding: 14px 20px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            touch-action: manipulation;
+            color: white;
+            letter-spacing: 0.5px;
+        }
+        
+        button:active {
+            transform: scale(0.95);
+        }
+        
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        #startBtn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        #captureBtn {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        
+        #saveBtn {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+        
+        #downloadAllBtn {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+            color: #111;
+        }
+        
+        #status {
+            margin-top: 12px;
+            padding: 10px 15px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            text-align: center;
+            font-size: 14px;
+            color: #aaa;
+            min-height: 44px;
+            word-break: break-word;
+        }
+        
+        #status.success {
+            color: #4caf50;
+        }
+        
+        #status.error {
+            color: #f44336;
+        }
+        
+        #gallery {
+            margin-top: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            max-height: 200px;
+            overflow-y: auto;
+            padding: 5px;
+        }
+        
+        #gallery img {
+            width: 70px;
+            height: 70px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 2px solid #333;
+            transition: transform 0.2s;
+        }
+        
+        #gallery img:active {
+            transform: scale(0.95);
+        }
+        
+        #count {
+            text-align: center;
+            font-size: 13px;
+            color: #888;
+            margin-top: 8px;
+        }
+        
+        @media (max-width: 480px) {
+            #container {
+                padding: 15px;
+                border-radius: 15px;
+            }
+            
+            button {
+                min-width: 100px;
+                padding: 12px 15px;
+                font-size: 14px;
+            }
+            
+            h1 {
+                font-size: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <h1>📱 Back Camera</h1>
+        
+        <div id="videoWrapper">
+            <video id="video" autoplay muted playsinline></video>
+            <div id="placeholder">
+                <span class="icon">📷</span>
+                Tap "Start Camera"
+            </div>
+        </div>
+        
+        <div id="controls">
+            <button id="startBtn">📷 Start Camera</button>
+            <button id="captureBtn" disabled>📸 Capture</button>
+            <button id="saveBtn" disabled>💾 Save</button>
+            <button id="downloadAllBtn" disabled>📦 Download All</button>
+        </div>
+        
+        <div id="status">💡 Tap "Start Camera" to begin</div>
+        
+        <div id="gallery"></div>
+        <div id="count">Captured: <span id="imageCount">0</span></div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+            
+            // DOM Elements
+            const video = document.getElementById('video');
+            const placeholder = document.getElementById('placeholder');
+            const startBtn = document.getElementById('startBtn');
+            const captureBtn = document.getElementById('captureBtn');
+            const saveBtn = document.getElementById('saveBtn');
+            const downloadAllBtn = document.getElementById('downloadAllBtn');
+            const status = document.getElementById('status');
+            const gallery = document.getElementById('gallery');
+            const imageCount = document.getElementById('imageCount');
+            
+            // State
+            let stream = null;
+            let capturedImages = [];
+            let currentImageData = null;
+            let isCameraReady = false;
+            
+            // Check if running on mobile
+            const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            
+            function updateStatus(message, type = '') {
+                status.textContent = message;
+                status.className = type;
+                console.log('[Status]', message);
+            }
+            
+            function updateButtons(ready) {
+                startBtn.disabled = ready;
+                captureBtn.disabled = !ready;
+                saveBtn.disabled = !ready || !currentImageData;
+                downloadAllBtn.disabled = capturedImages.length === 0;
+            }
+            
+            function updateGallery() {
+                gallery.innerHTML = '';
+                capturedImages.forEach((dataUrl, index) => {
+                    const img = document.createElement('img');
+                    img.src = dataUrl;
+                    img.alt = `Capture ${index + 1}`;
+                    img.title = `Image ${index + 1}`;
+                    gallery.appendChild(img);
+                });
+                imageCount.textContent = capturedImages.length;
+                downloadAllBtn.disabled = capturedImages.length === 0;
+            }
+            
+            // Start Camera
+            async function startCamera() {
+                try {
+                    updateStatus('📷 Requesting camera access...', '');
+                    
+                    // Check if getUserMedia is supported
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        throw new Error('Your browser does not support camera access. Please use Chrome, Safari, or Firefox.');
+                    }
+                    
+                    // Try back camera first, fallback to any camera
+                    const constraints = {
+                        video: {
+                            facingMode: { ideal: 'environment' },
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 }
+                        },
+                        audio: false
+                    };
+                    
+                    // On iOS, we need different constraints
+                    if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+                        constraints.video.facingMode = 'environment';
+                    }
+                    
+                    stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    
+                    // Check if we got the back camera
+                    const track = stream.getVideoTracks()[0];
+                    const settings = track.getSettings();
+                    const isBackCamera = settings.facingMode === 'environment' || 
+                                       settings.facingMode === 'back' ||
+                                       (settings.facingMode === undefined && !/front/i.test(track.label));
+                    
+                    video.srcObject = stream;
+                    await video.play();
+                    
+                    placeholder.style.display = 'none';
+                    isCameraReady = true;
+                    
+                    const cameraType = isBackCamera ? 'Back' : 'Front';
+                    updateStatus(`✅ ${cameraType} camera active! Ready to capture.`, 'success');
+                    updateButtons(true);
+                    
+                } catch (error) {
+                    console.error('Camera error:', error);
+                    
+                    let errorMsg = error.message;
+                    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+                        errorMsg = 'Camera permission denied. Please allow camera access in browser settings.';
+                    } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+                        errorMsg = 'No camera found on this device.';
+                    } else if (error.name === 'NotReadableError') {
+                        errorMsg = 'Camera is busy or not readable. Close other apps using the camera.';
+                    } else if (error.name === 'OverconstrainedError') {
+                        errorMsg = 'Back camera not available. Trying to use any available camera...';
+                        // Retry with simpler constraints
+                        try {
+                            const fallbackStream = await navigator.mediaDevices.getUserMedia({ 
+                                video: true,
+                                audio: false 
+                            });
+                            stream = fallbackStream;
+                            video.srcObject = stream;
+                            await video.play();
+                            placeholder.style.display = 'none';
+                            isCameraReady = true;
+                            updateStatus('✅ Camera active (fallback mode)', 'success');
+                            updateButtons(true);
+                            return;
+                        } catch (fallbackError) {
+                            errorMsg = 'No camera available: ' + fallbackError.message;
+                        }
+                    }
+                    
+                    updateStatus('❌ ' + errorMsg, 'error');
+                    updateButtons(false);
+                    
+                    if (!isMobile) {
+                        updateStatus('⚠️ No mobile camera detected. Please open this page on your phone.', 'error');
+                    }
+                }
+            }
+            
+            // Capture Image
+            function captureImage() {
+                if (!isCameraReady || !stream) {
+                    updateStatus('⚠️ Start the camera first!', 'error');
+                    return;
+                }
+                
+                try {
+                    const canvas = document.createElement('canvas');
+                    const videoWidth = video.videoWidth || 640;
+                    const videoHeight = video.videoHeight || 480;
+                    
+                    canvas.width = videoWidth;
+                    canvas.height = videoHeight;
+                    
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    
+                    currentImageData = canvas.toDataURL('image/jpeg', 0.92);
+                    capturedImages.push(currentImageData);
+                    
+                    updateGallery();
+                    updateButtons(true);
+                    
+                    updateStatus(`📸 Captured image #${capturedImages.length}`, 'success');
+                    
+                    // Auto-save
+                    autoSaveImage(currentImageData);
+                    
+                } catch (error) {
+                    console.error('Capture error:', error);
+                    updateStatus('❌ Failed to capture: ' + error.message, 'error');
+                }
+            }
+            
+            // Auto-save image (downloads automatically)
+            function autoSaveImage(dataUrl) {
+                try {
+                    const link = document.createElement('a');
+                    link.download = `photo_${Date.now()}.jpg`;
+                    link.href = dataUrl;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(() => {
+                        URL.revokeObjectURL(dataUrl);
+                    }, 100);
+                } catch (error) {
+                    console.error('Auto-save error:', error);
+                }
+            }
+            
+            // Save current image
+            function saveImage() {
+                if (!currentImageData) {
+                    updateStatus('⚠️ Capture an image first!', 'error');
+                    return;
+                }
+                autoSaveImage(currentImageData);
+                updateStatus('💾 Image saved to downloads!', 'success');
+            }
+            
+            // Download all images as ZIP
+            function downloadAll() {
+                if (capturedImages.length === 0) {
+                    updateStatus('⚠️ No images to download!', 'error');
+                    return;
+                }
+                
+                try {
+                    // For multiple images, we'll download them one by one with a delay
+                    let downloadCount = 0;
+                    const total = capturedImages.length;
+                    
+                    capturedImages.forEach((dataUrl, index) => {
+                        setTimeout(() => {
+                            const link = document.createElement('a');
+                            link.download = `photo_${Date.now()}_${index + 1}.jpg`;
+                            link.href = dataUrl;
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            downloadCount++;
+                            
+                            if (downloadCount === total) {
+                                updateStatus(`📦 Downloaded all ${total} images!`, 'success');
+                            }
+                        }, index * 300);
+                    });
+                    
+                    updateStatus(`📦 Downloading ${total} images...`, '');
+                    
+                } catch (error) {
+                    console.error('Download all error:', error);
+                    updateStatus('❌ Failed to download: ' + error.message, 'error');
+                }
+            }
+            
+            // Clear gallery (optional)
+            function clearGallery() {
+                capturedImages = [];
+                currentImageData = null;
+                gallery.innerHTML = '';
+                imageCount.textContent = '0';
+                downloadAllBtn.disabled = true;
+                saveBtn.disabled = true;
+                updateStatus('🗑️ Gallery cleared', '');
+            }
+            
+            // Event Listeners
+            startBtn.addEventListener('click', startCamera);
+            captureBtn.addEventListener('click', captureImage);
+            saveBtn.addEventListener('click', saveImage);
+            downloadAllBtn.addEventListener('click', downloadAll);
+            
+            // Keyboard shortcuts (for testing)
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'c' || e.key === 'C') {
+                    captureImage();
+                } else if (e.key === 's' || e.key === 'S') {
+                    saveImage();
+                }
+            });
+            
+            // Initialize UI
+            updateStatus('📱 Tap "Start Camera" to use the back camera', '');
+            updateButtons(false);
+            
+            // Log device info
+            console.log('Device:', navigator.userAgent);
+            console.log('Is Mobile:', isMobile);
+            console.log('Browser supports getUserMedia:', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
+            
+            // Check for HTTPS
+            if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+                updateStatus('⚠️ Page not served over HTTPS. Camera may not work in some browsers.', 'error');
+                console.warn('Not running on HTTPS. Camera access may be blocked.');
+            }
+            
+        })();
+    </script>
+</body>
+</html>
